@@ -40,7 +40,9 @@ type ResponseRule struct {
 }
 
 type Config struct {
-	TargetAddr           string         `json:"target_addr"`
+	Mode                 string         `json:"mode"`        // "client" или "server"
+	ListenAddr           string         `json:"listen_addr"` // Адрес прослушивания в режиме "server", напр. ":8583"
+	TargetAddr           string         `json:"target_addr"` // Адрес удаленного узла в режиме "client"
 	ReconnectIntervalSec int            `json:"reconnect_interval_sec"`
 	ResponseDelayMs      int            `json:"response_delay_ms"`
 	LogFile              string         `json:"log_file"`
@@ -383,57 +385,25 @@ func getNSPKSpec() *iso8583.MessageSpec {
 	}
 }
 
-func main() {
-
-	configPath := flag.String("config", "config.json", "Путь к файлу конфигурации")
-	flag.Parse()
-
-	if err := loadConfig(*configPath); err != nil {
-		log.Fatalf("Ошибка загрузки конфига %s: %v", *configPath, err)
-	}
-	logFile, err := initLogger(cfg.LogFile)
-	if err != nil {
-		log.Fatalf("Не удалось создать файл логов: %v", err)
-	}
-	defer logFile.Close()
-
-	spec := getNSPKSpec()
-	fileLogger.Printf("Запуск клиента-эмитента НСПК. Целевой узел: %s", cfg.TargetAddr)
-
-	// Бесконечный цикл подключения и автопереподключения
-	for {
-		conn, err := net.DialTimeout("tcp", cfg.TargetAddr, 10*time.Second)
-		reconnectInterval := time.Duration(cfg.ReconnectIntervalSec) * time.Second
-		if err != nil {
-			fileLogger.Printf("Не удалось подключиться к %s: %v. Повтор через %v...", cfg.TargetAddr, err, reconnectInterval)
-			time.Sleep(reconnectInterval)
-			continue
-		}
-
-		fileLogger.Printf("Успешное подключение к %s", cfg.TargetAddr)
-		runClientSession(conn, spec)
-
-		fileLogger.Printf("Соединение с %s потеряно. Переподключение через %v...", cfg.TargetAddr, reconnectInterval)
-		time.Sleep(reconnectInterval)
-	}
-}
-
-func runClientSession(conn net.Conn, spec *iso8583.MessageSpec) {
+func handleConnection(conn net.Conn, spec *iso8583.MessageSpec, sendInitialSignOn bool) {
 	defer conn.Close()
 	remoteAddr := conn.RemoteAddr().String()
+	var writeMu sync.Mutex // Локальный мьютекс для конкретного TCP-соединения
 
-	// Отправляем Sign-on (0800, DE70=001) сразу после установки соединения
-	if err := sendSignOn(conn, spec); err != nil {
-		fileLogger.Printf("[%s] Ошибка отправки Sign-on: %v", remoteAddr, err)
-		return
+	if sendInitialSignOn {
+		if err := sendSignOn(conn, &writeMu, spec); err != nil {
+			fileLogger.Printf("[%s] Ошибка отправки Sign-on: %v", remoteAddr, err)
+			return
+		}
 	}
 
-	// Читаем входящий поток сообщений от эквайера
 	for {
 		header := make([]byte, 2)
 		if _, err := io.ReadFull(conn, header); err != nil {
 			if err != io.EOF {
 				fileLogger.Printf("[%s] Ошибка чтения заголовка: %v", remoteAddr, err)
+			} else {
+				fileLogger.Printf("[%s] Соединение закрыто удаленной стороной", remoteAddr)
 			}
 			return
 		}
@@ -452,16 +422,13 @@ func runClientSession(conn net.Conn, spec *iso8583.MessageSpec) {
 			continue
 		}
 
-		logISOMessage("INCOMING (Server -> Issuer Client)", remoteAddr, fullRequest, msg)
+		logISOMessage("INCOMING", remoteAddr, fullRequest, msg)
 
 		mti, _ := msg.GetMTI()
-		// Если это ответ на наш 0800 (Sign-on / Echo) — просто фиксируем в логе
 		if mti == "0810" {
 			fileLogger.Printf("[%s] Получено подтверждение сети 0810", remoteAddr)
 			continue
 		}
-
-		// На входящие запросы (0100, 0400, 0420, 0800) формируем и отправляем ответ эмитента
 
 		go func(incomingMsg *iso8583.Message) {
 			resp, delay, dropped := buildIssuerResponse(incomingMsg, spec)
@@ -477,24 +444,91 @@ func runClientSession(conn net.Conn, spec *iso8583.MessageSpec) {
 				time.Sleep(delay)
 			}
 
-			if err := sendMessage(conn, resp, "OUTGOING (Issuer Client -> Server)"); err != nil {
+			if err := sendMessage(conn, &writeMu, resp, "OUTGOING"); err != nil {
 				fileLogger.Printf("[%s] Ошибка отправки ответа: %v", remoteAddr, err)
 			}
 		}(msg)
-
 	}
 }
 
-func sendSignOn(conn net.Conn, spec *iso8583.MessageSpec) error {
+func runServerMode(spec *iso8583.MessageSpec) {
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		fileLogger.Fatalf("Ошибка запуска TCP-сервера на %s: %v", cfg.ListenAddr, err)
+	}
+	defer listener.Close()
+	fileLogger.Printf("Симулятор эмитента НСПК запущен в режиме СЕРВЕРА на %s | Задержка ответа: %d мс", cfg.ListenAddr, cfg.ResponseDelayMs)
+
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			fileLogger.Printf("Ошибка входящего подключения: %v", err)
+			continue
+		}
+		fileLogger.Printf("Новое подключение от эквайера: %s", conn.RemoteAddr())
+		go handleConnection(conn, spec, false)
+	}
+}
+
+func runClientMode(spec *iso8583.MessageSpec) {
+	reconnectInterval := time.Duration(cfg.ReconnectIntervalSec) * time.Second
+	fileLogger.Printf("Симулятор эмитента НСПК запущен в режиме КЛИЕНТА -> %s | Задержка ответа: %d мс", cfg.TargetAddr, cfg.ResponseDelayMs)
+
+	for {
+		conn, err := net.DialTimeout("tcp", cfg.TargetAddr, 10*time.Second)
+		if err != nil {
+			fileLogger.Printf("Не удалось подключиться к %s: %v. Повтор через %v...", cfg.TargetAddr, err, reconnectInterval)
+			time.Sleep(reconnectInterval)
+			continue
+		}
+
+		fileLogger.Printf("Успешное подключение к %s", cfg.TargetAddr)
+		handleConnection(conn, spec, cfg.SendSignOn)
+
+		fileLogger.Printf("Соединение с %s потеряно. Переподключение через %v...", cfg.TargetAddr, reconnectInterval)
+		time.Sleep(reconnectInterval)
+	}
+}
+
+func main() {
+
+	configPath := flag.String("config", "config.json", "Путь к файлу конфигурации")
+	flag.Parse()
+
+	if err := loadConfig(*configPath); err != nil {
+		log.Fatalf("Ошибка загрузки конфига %s: %v", *configPath, err)
+	}
+	logFile, err := initLogger(cfg.LogFile)
+	if err != nil {
+		log.Fatalf("Не удалось создать файл логов: %v", err)
+	}
+	defer logFile.Close()
+
+	spec := getNSPKSpec()
+
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+
+	switch mode {
+	case "server":
+		runServerMode(spec)
+	case "client", "":
+		runClientMode(spec)
+	default:
+		fileLogger.Fatalf("Неизвестный режим работы в конфиге: %q (ожидается 'client' или 'server')", cfg.Mode)
+	}
+
+}
+
+func sendSignOn(conn net.Conn, mu *sync.Mutex, spec *iso8583.MessageSpec) error {
 	msg := iso8583.NewMessage(spec)
 	msg.MTI("0800")
+
 	now := time.Now().UTC()
 	msg.Field(7, now.Format("0102150405"))
 	msg.Field(11, fmt.Sprintf("%06d", now.UnixNano()%1000000))
-	//msg.Field(33, "11221122112")
 	msg.Field(70, "001") // 001 = Sign-on
 
-	return sendMessage(conn, msg, "OUTGOING (Issuer Client Sign-On)")
+	return sendMessage(conn, mu, msg, "OUTGOING (Sign-On)")
 }
 
 func matchRule(pan, amount string) *ResponseRule {
@@ -539,7 +573,7 @@ func matchRule(pan, amount string) *ResponseRule {
 	return nil
 }
 
-func sendMessage(conn net.Conn, msg *iso8583.Message, logDirection string) error {
+func sendMessage(conn net.Conn, mu *sync.Mutex, msg *iso8583.Message, logDirection string) error {
 	packed, err := msg.Pack()
 	if err != nil {
 		return err
@@ -549,9 +583,9 @@ func sendMessage(conn net.Conn, msg *iso8583.Message, logDirection string) error
 	binary.BigEndian.PutUint16(header, uint16(len(packed)))
 	fullPacket := append(header, packed...)
 
-	writeMu.Lock()
+	mu.Lock()
 	_, err = conn.Write(fullPacket)
-	writeMu.Unlock()
+	mu.Unlock()
 
 	if err != nil {
 		return err
@@ -560,6 +594,7 @@ func sendMessage(conn net.Conn, msg *iso8583.Message, logDirection string) error
 	logISOMessage(logDirection, conn.RemoteAddr().String(), fullPacket, msg)
 	return nil
 }
+
 func buildIssuerResponse(req *iso8583.Message, spec *iso8583.MessageSpec) (*iso8583.Message, time.Duration, bool) {
 	resp := iso8583.NewMessage(spec)
 	mti, _ := req.GetMTI()
