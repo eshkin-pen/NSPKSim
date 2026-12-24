@@ -1,44 +1,50 @@
-Tiny ISO 8583 Issuer Host Simulator
+# Tiny ISO 8583 Issuer Host Simulator
+
 
 A lightweight ISO 8583 Issuer Host Simulator written in Go, designed for testing acquirer gateways and payment switches. Built on top of moov-io/iso8583, it supports both TCP client and server modes, configurable rule-based response routing, simulated processing latency, and detailed subfield traffic logging.
 
-Features
+**Features**
 
-• Dual Operation Modes: Run as a TCP client (with automatic reconnection and initial 0800 Sign-On) or as a TCP server accepting incoming acquirer connections.
-• Supported Message Types (MTI):
-    • 0100 -> 0110 (Authorization Request / Response)
-    • 0200 -> 0210 (Financial Request / Response)
-    • 0400 / 0420 -> 0410 (Reversal Request & Advice / Response)
-    • 0800 -> 0810 (Network Management / Echo & Sign-On)
-• Rule-Based Response Routing: Override response codes (DE 39), customize latency, or simulate timeouts (drop_response) based on exact PAN, BIN prefix (*), or transaction amount (DE 4).
-• Traffic & Hex Dump Logging: Logs raw hex packets alongside parsed Data Elements and subfields to both stdout and a log file, with optional PCI DSS-style PAN masking.
+- Dual Operation Modes: Run as a TCP client (with automatic reconnection and initial 0800 Sign-On) or as a TCP server accepting incoming acquirer connections.
+- Supported Message Types (MTI):
+    - 0100 -> 0110 (Authorization Request / Response)
+    - 0200 -> 0210 (Financial Request / Response)
+    - 0400 / 0420 -> 0410 (Reversal Request & Advice / Response)
+    - 0800 -> 0810 (Network Management / Echo & Sign-On)
+- Rule-Based Response Routing: Override response codes (DE 39), customize latency, or simulate timeouts (drop_response) based on exact PAN, BIN prefix (*), or transaction amount (DE 4).
+- Traffic & Hex Dump Logging: Logs raw hex packets alongside parsed Data Elements and subfields to both stdout and a log file, with optional PCI DSS-style PAN masking.
 
-Prerequisites
+**Prerequisites**
 
-• Go 1.21 or newer
+- Go 1.21 or newer
 
-Installation
+**Installation**
 
-1. Clone or navigate to the project directory:bash
+1. Clone or navigate to the project directory
+```bash
 cd NSPKSim
+```
 
-2. Download dependencies:bash
+3. Download dependencies
+```bash
 go mod tidy
+```
 
-3. Build the executable:bash
+5. Build the executable
+```bash
 go build -o NSPKSim .
+```
 
-
-Configuration
+**Configuration**
 
 On first launch, if config.json does not exist, the simulator automatically creates a default configuration file. You can also specify a custom path using the -config flag:
-bash
-./masterSim -config custom_config.json
-
+```bash
+./NSPKSim -config custom_config.json
+```
 
 Example config.json
 
-json
+```json
 {
   "mode": "client",
   "listen_addr": ":8583",
@@ -78,48 +84,39 @@ json
     }
   ]
 }
-Используйте код с осторожностью.
+```
 
-Configuration Parameters
+**Configuration Parameters**
 
 
-Parameter	Type	Description
-mode
-    string	Operation mode: "client" or "server".
-listen_addr
-    string	Local TCP address and port to bind in "server" mode (e.g., ":8583").
-target_addr
-    string	Remote gateway host:port to connect to in "client" mode.
-reconnect_interval_sec
-    int	Delay in seconds before reconnecting after a dropped connection ("client" mode).
-response_delay_ms
-    int	Default simulated processing latency in milliseconds before sending a response.
-log_file
-    string	Output file path for ISO 8583 traffic logs.
-send_sign_on
-    bool	Sends an 0800 (DE 70 = 001) Sign-On message immediately after connecting ("client" mode).
-default_response_code
-    string	Fallback DE 39 response code when no routing rule matches (default "00").
-mask_pan
-    bool	Masks DE 2 (PAN) in logs (123456******1234) when true.
-rules
-    array	Ordered list of routing rules evaluated top-to-bottom on 0100 and 0200 requests.
+|Parameter	|Type	|Description |
+|-----------|-------|------------|
+|mode     |string	|Operation mode: "client" or "server".
+|listen_addr    |string	|Local TCP address and port to bind in "server" mode (e.g., ":8583")
+|target_addr    |string	|Remote gateway host:port to connect to in "client" mode.|
+|reconnect_interval_sec    |int  |Delay in seconds before reconnecting after a dropped connection ("client" mode).|
+|response_delay_ms    |int	|Default simulated processing latency in milliseconds before sending a response.|
+|log_file    |string	|Output file path for ISO 8583 traffic logs.|
+|send_sign_on    |bool	|Sends an 0800 (DE 70 = 001) Sign-On message immediately after connecting ("client" mode).|
+|default_response_code    |string	|Fallback DE 39 response code when no routing rule matches (default "00").|
+|mask_pan    |bool	|Masks DE 2 (PAN) in logs (123456******1234) when true.|
+|rules    |array	|Ordered list of routing rules evaluated top-to-bottom on 0100 and 0200 requests.|
 
-Configuration Parameters
+**Configuration Parameters**
 
 Routing Rule Fields
 
-• name: Descriptive label printed in the log when the rule triggers.
-• pan (optional): Exact PAN match or prefix match ending with * (e.g., "220099*").
-• amount (optional): Exact 12-digit transaction amount from DE 4 (e.g., "000000005100").
-• response_code (optional): Custom 2-character DE 39 code to return.
-• delay_ms (optional): Overrides response_delay_ms for matching transactions.
-• drop_response (optional): When true, discards the response without replying to test acquirer timeout handling.
+- name: Descriptive label printed in the log when the rule triggers.
+- pan (optional): Exact PAN match or prefix match ending with * (e.g., "220099*").
+- amount (optional): Exact 12-digit transaction amount from DE 4 (e.g., "000000005100").
+- response_code (optional): Custom 2-character DE 39 code to return.
+- delay_ms (optional): Overrides response_delay_ms for matching transactions.
+- drop_response (optional): When true, discards the response without replying to test acquirer timeout handling.
 
 Logging Format
 
 All incoming and outgoing packets are written to iso8583_traffic.log with microsecond timestamps, raw hex dumps (including the 2-byte MLI header), and parsed fields:
-text
+```text
 === [INCOMING] 127.0.0.1:8583 | Total Bytes: 214 ===
 RAW HEX: 00d430313030...
   MTI : 0100
@@ -133,3 +130,4 @@ RAW HEX: 00d430313030...
   DE 063.2: 0000123456789012
   DE 063.3: 000
 ====================================================
+```
