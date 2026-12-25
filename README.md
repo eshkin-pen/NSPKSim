@@ -21,16 +21,17 @@ A lightweight ISO 8583 Issuer Host Simulator written in Go, designed for testing
 **Installation**
 
 1. Clone or navigate to the project directory
+
 ```bash
 cd NSPKSim
 ```
 
-3. Download dependencies
+2. Download dependencies
 ```bash
 go mod tidy
 ```
 
-5. Build the executable
+3. Build the executable
 ```bash
 go build -o NSPKSim .
 ```
@@ -53,6 +54,7 @@ Example config.json
   "response_delay_ms": 200,
   "log_file": "iso8583_traffic.log",
   "send_sign_on": true,
+  "forwarding_inst_id": "400001",
   "default_response_code": "00",
   "mask_pan": true,
   "rules": [
@@ -114,7 +116,7 @@ Routing Rule Fields
 - delay_ms (optional): Overrides response_delay_ms for matching transactions.
 - drop_response (optional): When true, discards the response without replying to test acquirer timeout handling.
 
-Logging Format
+**Logging Format**
 
 All incoming and outgoing packets are written to iso8583_traffic.log with microsecond timestamps, raw hex dumps (including the 2-byte MLI header), and parsed fields:
 ```text
@@ -125,10 +127,10 @@ RAW HEX: 00d430313030...
   DE 003: 000000
   DE 004: 000000005100
   DE 011: 123456
-  DE 048.01 [^ ASCII, len=3]: ABC
-  DE 061.01 [an1]  : 0
-  DE 063.1: NSPK
+  DE 048.01 : ABC
+  DE 061.01 : 0
+  DE 063.1: 0001
   DE 063.2: 0000123456789012
-  DE 063.3: 000
+  DE 063.3: AAA
 ====================================================
 ```

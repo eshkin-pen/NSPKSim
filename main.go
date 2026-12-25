@@ -192,47 +192,6 @@ func initLogger(filename string) (*os.File, error) {
 	return file, nil
 }
 
-/*
-	func logCompositeField(buf *bytes.Buffer, msg *iso8583.Message, fieldNum int) {
-		f := msg.GetField(fieldNum)
-		if f == nil {
-			return
-		}
-
-		subValues := make(map[string]string)
-
-		// 1. Собираем явно описанные в спецификации субполя
-		if comp, ok := f.(*field.Composite); ok {
-			for tag, subField := range comp.GetSubfields() {
-				if str, err := subField.String(); err == nil && str != "" {
-					subValues[tag] = str
-				}
-			}
-		}
-
-		// 2. Собираем все остальные субполя (которые распарсились через StoreUnknownTLVTags)
-		prefixStr := fmt.Sprintf("%d.", fieldNum)
-		for path, unknownField := range iso8583.UnknownTags(msg) {
-			if len(path) > len(prefixStr) && path[:len(prefixStr)] == prefixStr {
-				tag := path[len(prefixStr):]
-				if str, err := unknownField.String(); err == nil {
-					subValues[tag] = str
-				}
-			}
-		}
-
-		// 3. Сортируем теги и выводим в лог
-		tags := make([]string, 0, len(subValues))
-		for tag := range subValues {
-			tags = append(tags, tag)
-		}
-		sort.Strings(tags)
-
-		for _, tag := range tags {
-			buf.WriteString(fmt.Sprintf("  DE %03d.%s: %s\n", fieldNum, tag, subValues[tag]))
-		}
-	}
-*/
 func logDE48Elements(buf *bytes.Buffer, rawDE48 []byte) {
 	pos := 0
 	total := len(rawDE48)
