@@ -1,6 +1,6 @@
 /1.1
 /go.sum
-/iso8583_traffic.log
+/*.log
 /NSPKSim.exe
 /__debug*
 /myconfig.json
