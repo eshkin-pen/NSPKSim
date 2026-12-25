@@ -56,6 +56,8 @@ type Config struct {
 func loadConfig(path string) error {
 	// Значения по умолчанию
 	cfg = Config{
+		Mode:                 "server",
+		ListenAddr:           ":8583",
 		TargetAddr:           "127.0.0.1:8583",
 		ReconnectIntervalSec: 5,
 		ResponseDelayMs:      200,
