@@ -3,4 +3,4 @@
 /iso8583_traffic.log
 /NSPKSim.exe
 /__debug*
-/config.json
+/myconfig.json

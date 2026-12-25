@@ -10,27 +10,27 @@
   "mask_pan": true,
   "rules": [
     {
-      "name": "�����: ������������ ������� �� ����� 51.00 ���",
+      "name": "Insufficient funds on 51.00",
       "amount": "000000005100",
       "response_code": "51"
     },
     {
-      "name": "����� �� ���������� �������� �����",
+      "name": "Decline specific test card",
       "pan": "2200550121337652",
       "response_code": "05"
     },
     {
-      "name": "����� �� ���-��������� (��� ����� �� 220099...)",
+      "name": "Decline BIN range",
       "pan": "220099*",
       "response_code": "14"
     },
     {
-      "name": "�������� �������� (�������� ��������) �� ����� 99.99 ���",
+      "name": "Simulate issuer timeout on 99.99",
       "amount": "000000009999",
       "drop_response": true
     },
     {
-      "name": "��������� ����� (3 �������) �� ����� 30.00 ���",
+      "name": "Slow response (3s) on 30.00",
       "amount": "000000003000",
       "response_code": "00",
       "delay_ms": 3000
