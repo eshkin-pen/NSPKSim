@@ -465,7 +465,7 @@ func runServerMode(spec *iso8583.MessageSpec) {
 			fileLogger.Printf("Ошибка входящего подключения: %v", err)
 			continue
 		}
-		fileLogger.Printf("Новое подключение от эквайера: %s", conn.RemoteAddr())
+		fileLogger.Printf("Новое подключение 	: %s", conn.RemoteAddr())
 		go handleConnection(conn, spec, false)
 	}
 }
@@ -490,6 +490,21 @@ func runClientMode(spec *iso8583.MessageSpec) {
 	}
 }
 
+func printBanner() {
+	banner := `
+====================================================
+  _   _  ____  ____  _  __ ____  _
+ | \ | |/ ___||  _ \| |/ // ___|(_)_ __ ___
+ |  \| |\___ \| |_) | ' / \___ \| | '_ ` + "`" + ` _ \
+ | |\  | ___) |  __/| . \  ___) | | | | | | |
+ |_| \_||____/|_|   |_|\_\|____/|_|_| |_| |_|
+
+  ISO 8583 Issuer Host Simulator (NSPK)
+  eshkin-pen
+====================================================`
+	fileLogger.Println(banner)
+}
+
 func main() {
 
 	configPath := flag.String("config", "config.json", "Путь к файлу конфигурации")
@@ -503,6 +518,8 @@ func main() {
 		log.Fatalf("Не удалось создать файл логов: %v", err)
 	}
 	defer logFile.Close()
+
+	printBanner()
 
 	spec := getNSPKSpec()
 
