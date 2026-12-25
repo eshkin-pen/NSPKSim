@@ -6,6 +6,7 @@
   "response_delay_ms": 200,
   "log_file": "iso8583_traffic.log",
   "send_sign_on": true,
+  "forwarding_inst_id": "400001",
   "default_response_code": "00",
   "mask_pan": true,
   "rules": [

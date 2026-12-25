@@ -47,6 +47,7 @@ type Config struct {
 	ResponseDelayMs      int            `json:"response_delay_ms"`
 	LogFile              string         `json:"log_file"`
 	SendSignOn           bool           `json:"send_sign_on"`
+	ForwardingInstID     string         `json:"forwarding_inst_id"`
 	DefaultResponseCode  string         `json:"default_response_code"`
 	MaskPAN              bool           `json:"mask_pan"`
 	Rules                []ResponseRule `json:"rules"`
@@ -60,6 +61,7 @@ func loadConfig(path string) error {
 		ResponseDelayMs:      200,
 		LogFile:              "iso8583_traffic.log",
 		SendSignOn:           true,
+		ForwardingInstID:     "400001",
 		DefaultResponseCode:  "00",
 		MaskPAN:              true,
 		Rules: []ResponseRule{
@@ -543,8 +545,10 @@ func sendSignOn(conn net.Conn, mu *sync.Mutex, spec *iso8583.MessageSpec) error 
 	now := time.Now().UTC()
 	msg.Field(7, now.Format("0102150405"))
 	msg.Field(11, fmt.Sprintf("%06d", now.UnixNano()%1000000))
+	if cfg.ForwardingInstID != "" {
+		msg.Field(33, cfg.ForwardingInstID)
+	}
 	msg.Field(70, "001") // 001 = Sign-on
-
 	return sendMessage(conn, mu, msg, "OUTGOING (Sign-On)")
 }
 
@@ -679,6 +683,10 @@ func buildIssuerResponse(req *iso8583.Message, spec *iso8583.MessageSpec) (*iso8
 		if emvReq, err := req.GetBytes(55); err == nil && len(emvReq) > 0 {
 			arpcStub := []byte{0x91, 0x0A, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x30, 0x30}
 			resp.Field(55, string(arpcStub))
+		}
+	} else if mti == "0800" && cfg.ForwardingInstID != "" {
+		if val33, err := req.GetString(33); err != nil || val33 == "" {
+			resp.Field(33, cfg.ForwardingInstID)
 		}
 	} else {
 		resp.Field(39, responseCode)

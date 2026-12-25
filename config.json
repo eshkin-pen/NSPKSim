@@ -1,11 +1,12 @@
 {
-   "Mode":  "server",
+   "Mode":  "client",
    "listen_addr": ":15665",
-  "target_addr": "127.0.0.1:15934",
+  "target_addr": "10.219.13.193:15934",
   "reconnect_interval_sec": 5,
   "response_delay_ms": 200,
   "log_file": "iso8583_traffic.log",
   "send_sign_on": true,
+  "forwarding_inst_id": "400001",
   "default_response_code": "00",
   "mask_pan": true,
   "rules": [

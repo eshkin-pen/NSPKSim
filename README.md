@@ -98,6 +98,7 @@ Example config.json
 |response_delay_ms    |int	|Default simulated processing latency in milliseconds before sending a response.|
 |log_file    |string	|Output file path for ISO 8583 traffic logs.|
 |send_sign_on    |bool	|Sends an 0800 (DE 70 = 001) Sign-On message immediately after connecting ("client" mode).|
+|forwarding_inst_id| string | DE 33 value for 0800/0810|
 |default_response_code    |string	|Fallback DE 39 response code when no routing rule matches (default "00").|
 |mask_pan    |bool	|Masks DE 2 (PAN) in logs (123456******1234) when true.|
 |rules    |array	|Ordered list of routing rules evaluated top-to-bottom on 0100 and 0200 requests.|
