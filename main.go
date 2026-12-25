@@ -684,10 +684,14 @@ func buildIssuerResponse(req *iso8583.Message, spec *iso8583.MessageSpec) (*iso8
 			arpcStub := []byte{0x91, 0x0A, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x30, 0x30}
 			resp.Field(55, string(arpcStub))
 		}
-	} else if mti == "0800" && cfg.ForwardingInstID != "" {
-		if val33, err := req.GetString(33); err != nil || val33 == "" {
-			resp.Field(33, cfg.ForwardingInstID)
+	} else if mti == "0800" {
+		if cfg.ForwardingInstID != "" {
+			if val33, err := req.GetString(33); err != nil || val33 == "" {
+				resp.Field(33, cfg.ForwardingInstID)
+			}
 		}
+		resp.Field(39, responseCode)
+
 	} else {
 		resp.Field(39, responseCode)
 	}
